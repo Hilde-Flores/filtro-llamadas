@@ -20,9 +20,16 @@ public class FiltroService extends CallScreeningService {
         }
 
         Uri handle = details.getHandle();
-        String numero = Store.normalizar(handle == null ? null : handle.getSchemeSpecificPart());
+        String raw = handle == null ? null : handle.getSchemeSpecificPart();
 
-        if (!Store.registrarYDecidir(this, numero)) {
+        boolean permitir;
+        try {
+            permitir = Store.decidir(this, raw);
+        } catch (RuntimeException ex) {
+            permitir = true; // ante cualquier error, nunca perder una llamada
+        }
+
+        if (!permitir) {
             respuesta.setDisallowCall(true)
                     .setRejectCall(true)
                     .setSkipCallLog(false)        // queda en el registro de llamadas
