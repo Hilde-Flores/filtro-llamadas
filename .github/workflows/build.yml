@@ -2,7 +2,12 @@ name: Compilar APK
 
 on:
   push:
+    paths-ignore:
+      - 'apk/**'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -22,3 +27,12 @@ jobs:
         with:
           name: FiltroLlamadas-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Guardar APK en el repositorio
+        run: |
+          mkdir -p apk
+          cp app/build/outputs/apk/debug/app-debug.apk apk/FiltroLlamadas.apk
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add apk/FiltroLlamadas.apk
+          git commit -m "APK compilado [skip ci]" || exit 0
+          git push
