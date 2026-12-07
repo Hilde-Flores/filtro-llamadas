@@ -14,6 +14,7 @@ import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -27,7 +28,7 @@ import java.util.List;
 public class MainActivity extends Activity {
 
     private static final int REQ_ROL = 1;
-    private static final int[] VENTANAS = {3, 5, 10, 15, 30};
+    private static final int[] VENTANAS_SEG = {5, 10, 15, 30, 60, 120, 180};
 
     private ScrollView scroll;
 
@@ -96,18 +97,46 @@ public class MainActivity extends Activity {
 
         // --- ventana ---
         r.addView(seccion("Tiempo para dejar pasar la 2.ª llamada"));
+        int actual = Store.ventanaSegundos(p);
+        r.addView(texto("Actual: " + Store.duracion(actual * 1000L) + ". Si el mismo número vuelve a llamar "
+                + "dentro de este tiempo, entra. Usa un tiempo corto si el spam insiste cada pocos minutos. "
+                + "El historial muestra cuánto tardó cada número en volver a llamar.", 14));
         RadioGroup grupo = new RadioGroup(this);
         grupo.setOrientation(RadioGroup.HORIZONTAL);
-        int actual = p.getInt(Store.K_VENTANA, 10);
-        for (int min : VENTANAS) {
+        for (int seg : VENTANAS_SEG) {
             RadioButton rb = new RadioButton(this);
-            rb.setId(min);
-            rb.setText(min + "m ");
+            rb.setId(seg);
+            rb.setText(seg < 60 ? seg + "s " : (seg / 60) + "min ");
             grupo.addView(rb);
-            if (min == actual) rb.setChecked(true);
+            if (seg == actual) rb.setChecked(true);
         }
-        grupo.setOnCheckedChangeListener((g, id) -> p.edit().putInt(Store.K_VENTANA, id).apply());
-        r.addView(grupo);
+        grupo.setOnCheckedChangeListener((g, id) -> {
+            if (id > 0) { Store.guardarVentana(this, id); construir(); }
+        });
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.addView(grupo);
+        r.addView(hs);
+        LinearLayout filaT = fila();
+        EditText otro = new EditText(this);
+        otro.setHint("Otro (segundos)");
+        otro.setInputType(InputType.TYPE_CLASS_NUMBER);
+        otro.setEms(7);
+        filaT.addView(otro);
+        filaT.addView(boton("Guardar", v -> {
+            try {
+                int s = Integer.parseInt(otro.getText().toString().trim());
+                if (s < 1 || s > 86400) throw new NumberFormatException();
+                Store.guardarVentana(this, s);
+                if (s < 5) {
+                    Toast.makeText(this, "Ojo: con menos de 5 s casi nadie alcanza a volver a llamar",
+                            Toast.LENGTH_LONG).show();
+                }
+                construir();
+            } catch (NumberFormatException ex) {
+                Toast.makeText(this, "Escribe segundos entre 1 y 86400", Toast.LENGTH_SHORT).show();
+            }
+        }));
+        r.addView(filaT);
 
         // --- opciones ---
         r.addView(seccion("Bloquear siempre (sin segunda oportunidad)"));

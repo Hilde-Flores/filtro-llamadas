@@ -144,15 +144,21 @@ final class Store {
         } else if (reunionActiva(p, ahora)) {
             motivo = "COLGADA (modo reunión)";
         } else {
-            long ventana = p.getInt(K_VENTANA, 10) * 60_000L;
+            long ventana = ventanaSegundos(p) * 1000L;
             long anterior = p.getLong(PREFIJO + num, 0);
-            if (anterior > 0 && (ahora - anterior) <= ventana) {
-                permitir = true;
-                motivo = "PASÓ (2.ª llamada)";
-                e.remove(PREFIJO + num);
-            } else {
+            if (anterior <= 0) {
                 motivo = "COLGADA (1.ª llamada)";
                 e.putLong(PREFIJO + num, ahora);
+            } else {
+                long dt = ahora - anterior;
+                if (dt <= ventana) {
+                    permitir = true;
+                    motivo = "PASÓ (volvió a llamar a los " + duracion(dt) + ")";
+                    e.remove(PREFIJO + num);
+                } else {
+                    motivo = "COLGADA (volvió a los " + duracion(dt) + ", fuera de tiempo)";
+                    e.putLong(PREFIJO + num, ahora);
+                }
             }
         }
 
@@ -160,6 +166,32 @@ final class Store {
         agregarLog(p, e, ahora, num, motivo);
         e.commit();
         return permitir;
+    }
+
+    // ---------- tiempo para la 2.ª llamada ----------
+
+    static final String K_VENTANA_SEG = "ventana_seg";
+    static final int VENTANA_DEFECTO_SEG = 30;
+
+    static int ventanaSegundos(SharedPreferences p) {
+        int s = p.getInt(K_VENTANA_SEG, -1);
+        if (s > 0) return s;
+        if (p.contains(K_VENTANA)) return p.getInt(K_VENTANA, 10) * 60;
+        return VENTANA_DEFECTO_SEG;
+    }
+
+    static void guardarVentana(Context c, int segundos) {
+        prefs(c).edit().putInt(K_VENTANA_SEG, Math.max(1, segundos)).apply();
+    }
+
+    /** 45000 → "45 s", 150000 → "2 min 30 s", 5400000 → "1 h 30 min". */
+    static String duracion(long ms) {
+        long s = Math.max(0, Math.round(ms / 1000.0));
+        if (s < 60) return s + " s";
+        long m = s / 60, rs = s % 60;
+        if (m < 60) return rs == 0 ? m + " min" : m + " min " + rs + " s";
+        long h = m / 60, rm = m % 60;
+        return rm == 0 ? h + " h" : h + " h " + rm + " min";
     }
 
     // ---------- contadores e historial ----------
