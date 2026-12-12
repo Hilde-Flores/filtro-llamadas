@@ -2,6 +2,13 @@ plugins {
     id 'com.android.application'
 }
 
+// Firma fija (app/firma): así cada versión nueva se instala encima de la anterior.
+def firmaProps = new Properties()
+def firmaArchivo = file('firma/firma.properties')
+if (firmaArchivo.exists()) {
+    firmaArchivo.withInputStream { firmaProps.load(it) }
+}
+
 android {
     namespace 'com.yholino.filtrollamadas'
     compileSdk 34
@@ -10,8 +17,25 @@ android {
         applicationId "com.yholino.filtrollamadas"
         minSdk 29
         targetSdk 34
-        versionCode 4
-        versionName "2.2"
+        versionCode 5
+        versionName "2.3"
+    }
+
+    signingConfigs {
+        fija {
+            storeFile file('firma/filtro.jks')
+            storePassword firmaProps.getProperty('storePassword')
+            keyAlias firmaProps.getProperty('keyAlias')
+            keyPassword firmaProps.getProperty('keyPassword')
+        }
+    }
+
+    buildTypes {
+        debug {
+            if (firmaArchivo.exists()) {
+                signingConfig signingConfigs.fija
+            }
+        }
     }
 
     compileOptions {
