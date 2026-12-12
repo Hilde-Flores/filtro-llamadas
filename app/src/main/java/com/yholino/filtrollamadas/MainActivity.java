@@ -28,7 +28,8 @@ import java.util.List;
 public class MainActivity extends Activity {
 
     private static final int REQ_ROL = 1;
-    private static final int[] VENTANAS_SEG = {5, 10, 15, 30, 60, 120, 180};
+    private static final int[] MINIMOS_SEG = {0, 3, 5, 10, 15};
+    private static final int[] MAXIMOS_SEG = {0, 60, 300, 1800, 3600, 86400};
 
     private ScrollView scroll;
 
@@ -58,7 +59,7 @@ public class MainActivity extends Activity {
         titulo.setTypeface(Typeface.DEFAULT_BOLD);
         r.addView(titulo);
         r.addView(texto("La 1.ª llamada de un número que no está en tus contactos se cuelga sola; "
-                + "si vuelve a llamar pronto, entra. Tus contactos nunca se filtran.", 14));
+                + "si vuelve a llamar después de unos segundos, entra. Tus contactos nunca se filtran.", 14));
 
         // --- estado ---
         boolean conPermiso = tienePermiso();
@@ -96,26 +97,15 @@ public class MainActivity extends Activity {
         r.addView(filaR);
 
         // --- ventana ---
-        r.addView(seccion("Tiempo para dejar pasar la 2.ª llamada"));
-        int actual = Store.ventanaSegundos(p);
-        r.addView(texto("Actual: " + Store.duracion(actual * 1000L) + ". Si el mismo número vuelve a llamar "
-                + "dentro de este tiempo, entra. Usa un tiempo corto si el spam insiste cada pocos minutos. "
-                + "El historial muestra cuánto tardó cada número en volver a llamar.", 14));
-        RadioGroup grupo = new RadioGroup(this);
-        grupo.setOrientation(RadioGroup.HORIZONTAL);
-        for (int seg : VENTANAS_SEG) {
-            RadioButton rb = new RadioButton(this);
-            rb.setId(seg);
-            rb.setText(seg < 60 ? seg + "s " : (seg / 60) + "min ");
-            grupo.addView(rb);
-            if (seg == actual) rb.setChecked(true);
-        }
-        grupo.setOnCheckedChangeListener((g, id) -> {
-            if (id > 0) { Store.guardarVentana(this, id); construir(); }
-        });
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.addView(grupo);
-        r.addView(hs);
+        r.addView(seccion("Cuándo dejar pasar la 2.ª llamada"));
+        int min = Store.minimoSegundos(p);
+        int max = Store.maximoSegundos(p);
+        r.addView(texto("Entra si el mismo número vuelve a llamar al menos " + min + " s después"
+                + (max == 0 ? ", a la hora que sea." : " y antes de " + Store.duracion(max * 1000L) + ".")
+                + " Si remarca más rápido (típico de robots), se vuelve a colgar.", 14));
+
+        r.addView(texto("Espera mínima:", 14));
+        r.addView(selector(MINIMOS_SEG, min, s -> s + " s", s -> { Store.guardarMinimo(this, s); construir(); }));
         LinearLayout filaT = fila();
         EditText otro = new EditText(this);
         otro.setHint("Otro (segundos)");
@@ -125,18 +115,22 @@ public class MainActivity extends Activity {
         filaT.addView(boton("Guardar", v -> {
             try {
                 int s = Integer.parseInt(otro.getText().toString().trim());
-                if (s < 1 || s > 86400) throw new NumberFormatException();
-                Store.guardarVentana(this, s);
-                if (s < 5) {
-                    Toast.makeText(this, "Ojo: con menos de 5 s casi nadie alcanza a volver a llamar",
-                            Toast.LENGTH_LONG).show();
-                }
+                if (s < 0 || s > 3600) throw new NumberFormatException();
+                Store.guardarMinimo(this, s);
                 construir();
             } catch (NumberFormatException ex) {
-                Toast.makeText(this, "Escribe segundos entre 1 y 86400", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Escribe segundos entre 0 y 3600", Toast.LENGTH_SHORT).show();
             }
         }));
         r.addView(filaT);
+
+        r.addView(texto("Límite máximo:", 14));
+        r.addView(selector(MAXIMOS_SEG, max, s -> s == 0 ? "Sin límite" : Store.duracion(s * 1000L),
+                s -> { Store.guardarMaximo(this, s); construir(); }));
+
+        r.addView(interruptor("Avisarme de las llamadas colgadas (como llamada perdida)",
+                p.getBoolean(Store.K_AVISAR, false),
+                on -> p.edit().putBoolean(Store.K_AVISAR, on).apply()));
 
         // --- opciones ---
         r.addView(seccion("Bloquear siempre (sin segunda oportunidad)"));
@@ -274,6 +268,26 @@ public class MainActivity extends Activity {
     }
 
     // ================= ayudas de interfaz =================
+
+    private interface Etiqueta { String de(int valor); }
+    private interface AlElegir { void elegido(int valor); }
+
+    /** Fila desplazable de opciones; marca la que coincide con el valor actual. */
+    private View selector(int[] valores, int actual, Etiqueta et, AlElegir al) {
+        RadioGroup g = new RadioGroup(this);
+        g.setOrientation(RadioGroup.HORIZONTAL);
+        for (int v : valores) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setText(et.de(v) + "  ");
+            g.addView(rb);
+            if (v == actual) rb.setChecked(true);
+            rb.setOnClickListener(x -> al.elegido(v));
+        }
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.addView(g);
+        return hs;
+    }
 
     private interface AlCambiar { void cambio(boolean on); }
 

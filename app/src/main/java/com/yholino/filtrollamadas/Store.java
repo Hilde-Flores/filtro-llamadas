@@ -32,7 +32,8 @@ final class Store {
     static final String PRIVADO = "privado";
     private static final String PREFIJO = "n_";
     private static final int MAX_LOG = 80;
-    private static final long UN_DIA = 24L * 60 * 60 * 1000;
+    // un primer intento se recuerda 30 días: la 2.ª llamada puede llegar mucho después
+    private static final long UN_DIA = 30L * 24 * 60 * 60 * 1000;
 
     private Store() {}
 
@@ -144,20 +145,25 @@ final class Store {
         } else if (reunionActiva(p, ahora)) {
             motivo = "COLGADA (modo reunión)";
         } else {
-            long ventana = ventanaSegundos(p) * 1000L;
+            long minimo = minimoSegundos(p) * 1000L;
+            long maximo = maximoSegundos(p) * 1000L;   // 0 = sin límite
             long anterior = p.getLong(PREFIJO + num, 0);
             if (anterior <= 0) {
                 motivo = "COLGADA (1.ª llamada)";
                 e.putLong(PREFIJO + num, ahora);
             } else {
                 long dt = ahora - anterior;
-                if (dt <= ventana) {
+                if (dt < minimo) {
+                    // remarcó demasiado rápido (típico de robots): se cuelga y se reinicia la cuenta
+                    motivo = "COLGADA (remarcó a los " + duracion(dt) + ", muy rápido)";
+                    e.putLong(PREFIJO + num, ahora);
+                } else if (maximo > 0 && dt > maximo) {
+                    motivo = "COLGADA (volvió a los " + duracion(dt) + ", fuera de tiempo)";
+                    e.putLong(PREFIJO + num, ahora);
+                } else {
                     permitir = true;
                     motivo = "PASÓ (volvió a llamar a los " + duracion(dt) + ")";
                     e.remove(PREFIJO + num);
-                } else {
-                    motivo = "COLGADA (volvió a los " + duracion(dt) + ", fuera de tiempo)";
-                    e.putLong(PREFIJO + num, ahora);
                 }
             }
         }
@@ -170,18 +176,32 @@ final class Store {
 
     // ---------- tiempo para la 2.ª llamada ----------
 
-    static final String K_VENTANA_SEG = "ventana_seg";
-    static final int VENTANA_DEFECTO_SEG = 30;
+    static final String K_MIN_SEG = "min_seg";
+    static final String K_MAX_SEG = "max_seg";
+    static final String K_AVISAR = "avisar_colgadas";
+    static final int MIN_DEFECTO_SEG = 3;
+    static final int MAX_DEFECTO_SEG = 0;   // sin límite
 
-    static int ventanaSegundos(SharedPreferences p) {
-        int s = p.getInt(K_VENTANA_SEG, -1);
-        if (s > 0) return s;
-        if (p.contains(K_VENTANA)) return p.getInt(K_VENTANA, 10) * 60;
-        return VENTANA_DEFECTO_SEG;
+    /** La 2.ª llamada entra solo si llega al menos estos segundos después de la anterior. */
+    static int minimoSegundos(SharedPreferences p) {
+        return Math.max(0, p.getInt(K_MIN_SEG, MIN_DEFECTO_SEG));
     }
 
-    static void guardarVentana(Context c, int segundos) {
-        prefs(c).edit().putInt(K_VENTANA_SEG, Math.max(1, segundos)).apply();
+    /** Límite superior en segundos; 0 = sin límite (entra a la hora que sea). */
+    static int maximoSegundos(SharedPreferences p) {
+        return Math.max(0, p.getInt(K_MAX_SEG, MAX_DEFECTO_SEG));
+    }
+
+    static void guardarMinimo(Context c, int segundos) {
+        prefs(c).edit().putInt(K_MIN_SEG, Math.max(0, segundos)).apply();
+    }
+
+    static void guardarMaximo(Context c, int segundos) {
+        prefs(c).edit().putInt(K_MAX_SEG, Math.max(0, segundos)).apply();
+    }
+
+    static boolean avisarColgadas(Context c) {
+        return prefs(c).getBoolean(K_AVISAR, false);
     }
 
     /** 45000 → "45 s", 150000 → "2 min 30 s", 5400000 → "1 h 30 min". */

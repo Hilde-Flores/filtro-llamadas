@@ -33,7 +33,8 @@ public class FiltroService extends CallScreeningService {
             respuesta.setDisallowCall(true)
                     .setRejectCall(true)
                     .setSkipCallLog(false)        // queda en el registro de llamadas
-                    .setSkipNotification(true);   // sin notificación de llamada perdida
+                    // con la opción "avisarme" activa, Samsung muestra la llamada perdida
+                    .setSkipNotification(!Store.avisarColgadas(this));
         }
         respondToCall(details, respuesta.build());
     }
